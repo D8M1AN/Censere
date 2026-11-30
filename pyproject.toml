@@ -1,13 +1,14 @@
 [project]
 name = "censere"
 version = "0.1.0"
-description = "Add your description here"
+description = "Evaluate private companies on models trained on public data from IPO companies."
 readme = "README.md"
 authors = [
     { email = "demian@kostadinovich.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "ipykernel>=7.4.0",
     "ipynb>=0.5.1",
     "numpy>=2.5.5",
     "openpyxl>=3.1.5",

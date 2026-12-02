@@ -1,6 +1,8 @@
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 
+from .features import RATIOS
+
 
 class FillZero(BaseEstimator, TransformerMixin):
     """Fill NaN with 0 in the given columns."""

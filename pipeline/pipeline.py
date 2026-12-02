@@ -3,6 +3,9 @@ from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, RobustScaler
 
+from .features import zero_fill_columns
+from .transformers import AddRatios, FillZero, signed_log
+
 
 def build_pipeline(parameters, ratios, model, use_sector=False):
     amounts = make_pipeline(                       # dollar amounts: very skewed

@@ -11,3 +11,6 @@ wheels/
 
 # Large data
 preproc/data
+
+#
+.DS_Store

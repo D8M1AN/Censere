@@ -1,4 +1,4 @@
-from parameters import PARAMETERS
+from preproc.parameters import PARAMETERS
 
 ALL_SECTORS = ["industrial", "bank", "insurance"]
 

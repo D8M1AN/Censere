@@ -3,6 +3,9 @@ import pandas as pd
 from sklearn import preprocessing, impute
 from sklearn.model_selection import train_test_split
 
+# Feature selection comes ONLY from preproc/parameters/parameters.py (via features.py).
+from preproc.parameters.features import build_features, drop_sparse
+
 std_scaler = preprocessing.StandardScaler()
 onehot_encoder = preprocessing.OneHotEncoder()
 simple_imputer_cat = impute.SimpleImputer(missing_values=pd.NA, strategy='most_frequent')
@@ -10,24 +13,28 @@ simple_imputer_num = impute.SimpleImputer(missing_values=pd.NA, strategy='mean')
 
 class MegaPipe:
 
-    def __init__(self, df: pd.DataFrame, target: str, thresh=.7, test_size=.3):
+    def __init__(self, df: pd.DataFrame, target: str, thresh=None, test_size=.3, sectors=None):
+        """
+        thresh  - minimum share of filled rows to keep a feature; None = SELECTION["min_coverage"]
+        sectors - sectors whose features to use; None = inferred from the "sic" column
+        """
 
         self.df = df
         self.target = target
         self.thresh = thresh
         self.test_size = test_size
+        self.sectors = sectors
 
     @staticmethod
-    def nan_processing(df: pd.DataFrame, target: str, thresh=0.7):
+    def nan_processing(df: pd.DataFrame, target: str):
 
-        df = df.dropna(subset=[target])
-
-        return df.dropna(thresh=int(thresh * len(df)), axis=1)
+        return df.dropna(subset=[target])
 
     @staticmethod
-    def x_y_split(df: pd.DataFrame, target: str):
+    def x_y_split(df: pd.DataFrame, target: str, sectors=None, thresh=None):
 
-        X = df.drop(columns=target)
+        # X = the dictionary's features only; every other column is dropped.
+        X = drop_sparse(build_features(df, sectors=sectors, exclude=[target]), thresh)
         y = df[target]
 
         return pd.DataFrame(X), pd.DataFrame(y)
@@ -73,13 +80,13 @@ class MegaPipe:
 
         df = MegaPipe.nan_processing(self.df, self.target)
 
-        X, y = MegaPipe.x_y_split(df, self.target)
+        X, y = MegaPipe.x_y_split(df, self.target, self.sectors, self.thresh)
 
         X_cat, X_num = MegaPipe.num_cat(X)
 
         X = MegaPipe.impute_X(X_num, X_cat)
 
-        X_train, X_test, y_train, y_test = MegaPipe.train_test_splits(X, y)
+        X_train, X_test, y_train, y_test = MegaPipe.train_test_splits(X, y, self.test_size)
 
         X_train, X_test = MegaPipe.scale_x(X_train, X_test)
 

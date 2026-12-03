@@ -64,7 +64,7 @@ class MegaPipe:
     @staticmethod
     def scale_x(X_train: pd.DataFrame, X_test: pd.DataFrame):
 
-        std_scaler.fit_transform(X_train)
+        X_train = std_scaler.fit_transform(X_train)
         X_test = std_scaler.transform(X_test)
 
         return X_train, X_test

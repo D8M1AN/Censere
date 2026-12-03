@@ -5,7 +5,7 @@ To try a new model, add one line here. Nothing else in the code changes:
 evaluate.py loops over this dictionary.
 """
 from sklearn.dummy import DummyRegressor
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
 from sklearn.linear_model import Ridge
 
 MODELS = {
@@ -21,4 +21,8 @@ MODELS = {
     # min_samples_leaf=5: each leaf needs 5 rows, which limits overfitting.
     # random_state=42: same result on every run.
     "random_forest": RandomForestRegressor(n_estimators=300, min_samples_leaf=5, random_state=42),
+
+    # Gradient boosting: trees built one after the other, each fixing the previous errors.
+    # Usually the strongest on tables like ours, and the saved file stays small.
+    "hist_gb": HistGradientBoostingRegressor(random_state=42),
 }

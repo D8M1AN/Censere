@@ -10,12 +10,15 @@ Fields
   statement      "income" | "balance" | "cash_flow" | "shares"
   period         "instant" = snapshot on period end (balance sheet)
                  "annual"  = flow over ~12 months (income, cash flow)
-  unit           "USD" | "shares"
+  unit           "USD" | "shares" | "ratio" | "category" (text, one-hot encoded by the model)
   taxonomy       "us-gaap" (default) | "dei" (cover page)
   sectors        where the parameter makes sense: "industrial", "bank", "insurance"
                  (default: all three). Outside these sectors the value is
                  "not applicable", which is different from "missing".
   tags           SEC tag names, in PRIORITY order: the first one found wins
+  from_sic       True = filled from the company's SIC code, using INDUSTRIES
+  aliases        other column names for the same value in non-SEC tables
+                 (e.g. "annual_revenue" in the market-data CSV); read before the tags
   derive         fallback formula when no tag is found (uses other parameters/helpers)
   missing_means  "unknown" (default) | "zero"
                  -> applied later, in the model layer, not in this pipeline
@@ -34,6 +37,27 @@ SECTORS = {
     "bank": {"label": "Banks and credit companies", "sic_ranges": [[6000, 6199]]},
     "insurance": {"label": "Insurance companies", "sic_ranges": [[6300, 6399]]},
     "industrial": {"label": "Everything else (industrial, services, tech, retail...)", "sic_ranges": "all other SIC codes"},
+}
+
+# Industry groups for the "industry" feature, from the SIC code.
+# Finer than SECTORS (which only says which parameters apply). First match wins,
+# so the specific ranges come first; "other" takes every SIC code not listed.
+INDUSTRIES = {
+    "software": {"label": "Software and IT services", "sic_ranges": [[7370, 7379]]},
+    "tech_hardware": {"label": "Computers, chips and electronics", "sic_ranges": [[3570, 3579], [3660, 3679]]},
+    "pharma_biotech": {"label": "Pharma and biotech", "sic_ranges": [[2830, 2836], [8731, 8731]]},
+    "healthcare": {"label": "Medical devices and health services", "sic_ranges": [[3840, 3851], [8000, 8099]]},
+    "banks": {"label": "Banks and credit", "sic_ranges": [[6000, 6199]]},
+    "insurance": {"label": "Insurance", "sic_ranges": [[6300, 6411]]},
+    "real_estate": {"label": "Real estate and REITs", "sic_ranges": [[6500, 6553], [6798, 6798]]},
+    "other_finance": {"label": "Brokers, asset managers and holdings", "sic_ranges": [[6200, 6299], [6700, 6799]]},
+    "energy": {"label": "Oil, gas and mining", "sic_ranges": [[1000, 1499], [2900, 2999]]},
+    "utilities": {"label": "Utilities", "sic_ranges": [[4900, 4999]]},
+    "telecom_media": {"label": "Telecom and media", "sic_ranges": [[2700, 2799], [4800, 4899], [7800, 7899]]},
+    "consumer": {"label": "Retail, food and consumer", "sic_ranges": [[2000, 2399], [5000, 5999], [7000, 7099]]},
+    "industrials": {"label": "Manufacturing, construction and transport",
+                    "sic_ranges": [[1500, 1799], [2400, 3999], [4000, 4799]]},
+    "other": {"label": "Other services", "sic_ranges": "all other SIC codes"},
 }
 
 # Which PARAMETERS become model features. This file is the only place to change it:
@@ -57,6 +81,7 @@ PARAMETERS = {
         "statement": "income",
         "period": "annual",
         "unit": "USD",
+        "aliases": ["annual_revenue"],
         "tags": [
             "Revenues",
             "RevenueFromContractWithCustomerExcludingAssessedTax",
@@ -171,6 +196,7 @@ PARAMETERS = {
         "statement": "balance",
         "period": "instant",
         "unit": "USD",
+        "aliases": ["cash_and_equivalents"],
         "tags": [
             "CashAndCashEquivalentsAtCarryingValue",
             "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
@@ -274,6 +300,7 @@ PARAMETERS = {
         "statement": "balance",
         "period": "instant",
         "unit": "USD",
+        "aliases": ["shareholders_equity"],
         "tags": [
             "StockholdersEquity",
         ],
@@ -309,6 +336,7 @@ PARAMETERS = {
         "statement": "cash_flow",
         "period": "annual",
         "unit": "USD",
+        "aliases": ["operating_cash_flow"],
         "tags": [
             "NetCashProvidedByUsedInOperatingActivities",
             "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
@@ -402,7 +430,7 @@ PARAMETERS = {
 
     "shares_outstanding": {
         "label": "Number of shares in circulation (cover page)",
-        "status": "keep",
+        "status": "maybe",
         "statement": "shares",
         "period": "instant",
         "unit": "shares",
@@ -410,7 +438,7 @@ PARAMETERS = {
         "tags": [
             "EntityCommonStockSharesOutstanding",
         ],
-        "note": "Dated weeks after the fiscal year end (cover page date). Attach to the report via the filing (accession number), not via period_end.",
+        "note": "Dated weeks after the fiscal year end (cover page date). Attach to the report via the filing (accession number), not via period_end. Not a model feature (status maybe): for private companies the share count is arbitrary, and with it the model valued the same company 2.6x higher when given 10x the shares.",
     },
     "weighted_shares_diluted": {
         "label": "Average shares over the year, incl. options",
@@ -668,6 +696,68 @@ PARAMETERS = {
             "OtherPolicyholderFunds",
             "PolicyholderFunds",
         ],
+    },
+
+    # ---------------- Company ----------------
+
+    "industry": {
+        "label": "Industry group (see INDUSTRIES)",
+        "status": "keep",
+        "statement": "company",
+        "period": "instant",
+        "unit": "category",
+        "tags": [],
+        "from_sic": True,
+        "note": "Valuation multiples differ a lot by industry (software vs utilities).",
+    },
+
+    # ---------------- Ratios (derived from the parameters above) ----------------
+    # No SEC tag: computed with "derive", or read as is when the table already has them.
+
+    "revenue_growth": {
+        "label": "Revenue change vs the previous year (0.10 = +10%)",
+        "status": "keep",
+        "statement": "income",
+        "period": "annual",
+        "unit": "ratio",
+        "tags": [],
+        "note": "Needs the previous year's revenue, so it cannot be derived from one row: compute it per company before build_features.",
+    },
+    "free_cash_flow": {
+        "label": "Cash from the business left after capex",
+        "status": "keep",
+        "statement": "cash_flow",
+        "period": "annual",
+        "unit": "USD",
+        "tags": [],
+        "derive": "cfo - capex",
+    },
+    "debt_to_equity": {
+        "label": "Debt divided by equity (leverage)",
+        "status": "keep",
+        "statement": "balance",
+        "period": "instant",
+        "unit": "ratio",
+        "tags": [],
+        "derive": "total_debt / stockholders_equity",
+    },
+    "return_on_assets": {
+        "label": "Net income divided by total assets",
+        "status": "keep",
+        "statement": "income",
+        "period": "annual",
+        "unit": "ratio",
+        "tags": [],
+        "derive": "net_income / total_assets",
+    },
+    "return_on_equity": {
+        "label": "Net income divided by equity",
+        "status": "keep",
+        "statement": "income",
+        "period": "annual",
+        "unit": "ratio",
+        "tags": [],
+        "derive": "net_income / stockholders_equity",
     },
 }
 

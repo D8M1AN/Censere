@@ -17,6 +17,7 @@ this folder:                         build_pipeline → fit on train → score o
 | `pipeline.py` | `build_pipeline(model, preprocess)`: preprocessing + model in one sklearn `Pipeline` |
 | `models.py` | `MODELS`: the candidate models by name, including a baseline |
 | `evaluate.py` | `evaluate(...)` scores one model; `compare_models(...)` scores all of them |
+| `train.py` | trains on the market-data CSV and saves `models/model.pkl` for the app |
 
 ---
 
@@ -35,6 +36,19 @@ add this to the first cell (adjust the number of `..` to reach the repo root):
 import sys
 sys.path.insert(0, "../..")
 ```
+
+---
+
+## Train the model for the app
+
+```bash
+uv run python -m pipeline.train --data path/to/data.csv          # saves models/model.pkl
+uv run streamlit run app.py
+```
+
+Target: `log10(market_cap in $)`. The split is by company (`GroupShuffleSplit`, `random_state=42`),
+so the printed scores are on companies the model never saw. Columns that contain the answer
+(`share_price`, `enterprise_value`, `pe_ratio`) are not dictionary parameters, so they never reach the model.
 
 ---
 

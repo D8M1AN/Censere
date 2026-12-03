@@ -12,23 +12,26 @@ Input formats accepted by build_features() / parameters_from_tags():
     - wide table of SEC tags, columns named "Tag" or "Tag_unit"
       (e.g. "Revenues" or "Revenues_USD"), one row per company-period
     - table that already has parameter columns (e.g. "revenue"): used as is
+    - table with columns named after an entry's "aliases"
+      (e.g. "annual_revenue" in the market-data CSV): read as that parameter
 """
 import pandas as pd
 
-from preproc.parameters.parameters import HELPERS, PARAMETERS, SECTORS, SELECTION
+from preproc.parameters.parameters import HELPERS, INDUSTRIES, PARAMETERS, SECTORS, SELECTION
 
 ALL_SECTORS = list(SECTORS)
 
 
 # ---------------- Sectors ----------------
 
-def sector_of(sic):
-    """Sector name for a SIC code, using the ranges in SECTORS. None if sic is missing."""
+def sector_of(sic, groups=SECTORS):
+    """Group name for a SIC code, using the ranges in `groups` (SECTORS by default).
+    None if sic is missing."""
     if pd.isna(sic):
         return None
     sic = int(sic)
     fallback = None
-    for name, spec in SECTORS.items():
+    for name, spec in groups.items():
         ranges = spec["sic_ranges"]
         if not isinstance(ranges, list):        # "all other SIC codes"
             fallback = name
@@ -36,6 +39,11 @@ def sector_of(sic):
         if any(lo <= sic <= hi for lo, hi in ranges):
             return name
     return fallback
+
+
+def industry_of(sic):
+    """Industry group for a SIC code, using INDUSTRIES. None if sic is missing."""
+    return sector_of(sic, INDUSTRIES)
 
 
 def sectors_in(df):
@@ -109,14 +117,17 @@ def feature_catalog(names=None):
 
 def _first_available(wide, name, spec):
     """Coalesce the entry's tag columns in priority order: first non-missing wins, row by row.
-    A column already named like the entry (e.g. "revenue") has top priority."""
-    candidates = [name]
+    A column already named like the entry (e.g. "revenue") has top priority, then its aliases."""
+    candidates = [name, *spec.get("aliases", [])]
     for tag in spec["tags"]:
         candidates += [tag, f"{tag}_{spec['unit']}"]
     present = [c for c in candidates if c in wide.columns]
     if not present:
         return pd.Series(float("nan"), index=wide.index, name=name)
-    values = wide[present].apply(pd.to_numeric, errors="coerce")
+    values = wide[present]
+    if spec.get("unit") == "category":
+        return values.astype(object).bfill(axis=1).iloc[:, 0].rename(name)
+    values = values.apply(pd.to_numeric, errors="coerce")
     return values.bfill(axis=1).iloc[:, 0].rename(name)
 
 
@@ -131,7 +142,10 @@ def parameters_from_tags(wide):
     for name, p in PARAMETERS.items():
         if "derive" in p:
             table[name] = table[name].fillna(table.eval(p["derive"], engine="python"))
-    return table[list(PARAMETERS)]
+        if p.get("from_sic") and "sic" in wide.columns:
+            table[name] = table[name].astype(object).fillna(wide["sic"].map(industry_of))
+    # Ratios divided by zero give +-inf: treat them as missing.
+    return table[list(PARAMETERS)].replace([float("inf"), float("-inf")], float("nan"))
 
 
 def build_features(df, sectors=None, exclude=()):

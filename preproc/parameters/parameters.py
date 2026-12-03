@@ -16,6 +16,8 @@ Fields
                  (default: all three). Outside these sectors the value is
                  "not applicable", which is different from "missing".
   tags           SEC tag names, in PRIORITY order: the first one found wins
+  aliases        other column names for the same value in non-SEC tables
+                 (e.g. "annual_revenue" in the market-data CSV); read before the tags
   derive         fallback formula when no tag is found (uses other parameters/helpers)
   missing_means  "unknown" (default) | "zero"
                  -> applied later, in the model layer, not in this pipeline
@@ -57,6 +59,7 @@ PARAMETERS = {
         "statement": "income",
         "period": "annual",
         "unit": "USD",
+        "aliases": ["annual_revenue"],
         "tags": [
             "Revenues",
             "RevenueFromContractWithCustomerExcludingAssessedTax",
@@ -171,6 +174,7 @@ PARAMETERS = {
         "statement": "balance",
         "period": "instant",
         "unit": "USD",
+        "aliases": ["cash_and_equivalents"],
         "tags": [
             "CashAndCashEquivalentsAtCarryingValue",
             "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
@@ -274,6 +278,7 @@ PARAMETERS = {
         "statement": "balance",
         "period": "instant",
         "unit": "USD",
+        "aliases": ["shareholders_equity"],
         "tags": [
             "StockholdersEquity",
         ],
@@ -309,6 +314,7 @@ PARAMETERS = {
         "statement": "cash_flow",
         "period": "annual",
         "unit": "USD",
+        "aliases": ["operating_cash_flow"],
         "tags": [
             "NetCashProvidedByUsedInOperatingActivities",
             "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
@@ -402,7 +408,7 @@ PARAMETERS = {
 
     "shares_outstanding": {
         "label": "Number of shares in circulation (cover page)",
-        "status": "keep",
+        "status": "maybe",
         "statement": "shares",
         "period": "instant",
         "unit": "shares",
@@ -410,7 +416,7 @@ PARAMETERS = {
         "tags": [
             "EntityCommonStockSharesOutstanding",
         ],
-        "note": "Dated weeks after the fiscal year end (cover page date). Attach to the report via the filing (accession number), not via period_end.",
+        "note": "Dated weeks after the fiscal year end (cover page date). Attach to the report via the filing (accession number), not via period_end. Not a model feature (status maybe): for private companies the share count is arbitrary, and with it the model valued the same company 2.6x higher when given 10x the shares.",
     },
     "weighted_shares_diluted": {
         "label": "Average shares over the year, incl. options",
@@ -668,6 +674,55 @@ PARAMETERS = {
             "OtherPolicyholderFunds",
             "PolicyholderFunds",
         ],
+    },
+
+    # ---------------- Ratios (derived from the parameters above) ----------------
+    # No SEC tag: computed with "derive", or read as is when the table already has them.
+
+    "revenue_growth": {
+        "label": "Revenue change vs the previous year (0.10 = +10%)",
+        "status": "keep",
+        "statement": "income",
+        "period": "annual",
+        "unit": "ratio",
+        "tags": [],
+        "note": "Needs the previous year's revenue, so it cannot be derived from one row: compute it per company before build_features.",
+    },
+    "free_cash_flow": {
+        "label": "Cash from the business left after capex",
+        "status": "keep",
+        "statement": "cash_flow",
+        "period": "annual",
+        "unit": "USD",
+        "tags": [],
+        "derive": "cfo - capex",
+    },
+    "debt_to_equity": {
+        "label": "Debt divided by equity (leverage)",
+        "status": "keep",
+        "statement": "balance",
+        "period": "instant",
+        "unit": "ratio",
+        "tags": [],
+        "derive": "total_debt / stockholders_equity",
+    },
+    "return_on_assets": {
+        "label": "Net income divided by total assets",
+        "status": "keep",
+        "statement": "income",
+        "period": "annual",
+        "unit": "ratio",
+        "tags": [],
+        "derive": "net_income / total_assets",
+    },
+    "return_on_equity": {
+        "label": "Net income divided by equity",
+        "status": "keep",
+        "statement": "income",
+        "period": "annual",
+        "unit": "ratio",
+        "tags": [],
+        "derive": "net_income / stockholders_equity",
     },
 }
 

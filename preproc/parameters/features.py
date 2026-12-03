@@ -12,6 +12,8 @@ Input formats accepted by build_features() / parameters_from_tags():
     - wide table of SEC tags, columns named "Tag" or "Tag_unit"
       (e.g. "Revenues" or "Revenues_USD"), one row per company-period
     - table that already has parameter columns (e.g. "revenue"): used as is
+    - table with columns named after an entry's "aliases"
+      (e.g. "annual_revenue" in the market-data CSV): read as that parameter
 """
 import pandas as pd
 
@@ -109,8 +111,8 @@ def feature_catalog(names=None):
 
 def _first_available(wide, name, spec):
     """Coalesce the entry's tag columns in priority order: first non-missing wins, row by row.
-    A column already named like the entry (e.g. "revenue") has top priority."""
-    candidates = [name]
+    A column already named like the entry (e.g. "revenue") has top priority, then its aliases."""
+    candidates = [name, *spec.get("aliases", [])]
     for tag in spec["tags"]:
         candidates += [tag, f"{tag}_{spec['unit']}"]
     present = [c for c in candidates if c in wide.columns]
@@ -131,7 +133,8 @@ def parameters_from_tags(wide):
     for name, p in PARAMETERS.items():
         if "derive" in p:
             table[name] = table[name].fillna(table.eval(p["derive"], engine="python"))
-    return table[list(PARAMETERS)]
+    # Ratios divided by zero give +-inf: treat them as missing.
+    return table[list(PARAMETERS)].replace([float("inf"), float("-inf")], float("nan"))
 
 
 def build_features(df, sectors=None, exclude=()):

@@ -17,10 +17,12 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from preproc.parameters.features import parameters_from_tags
+from preproc.parameters.parameters import INDUSTRIES
 
 st.set_page_config(page_title="Censere", page_icon="📈", layout="wide")
 
-SECTORS = ["Software", "Fintech", "Healthcare", "Consumer", "Industrials"]
+# Industry groups from the SIC code, as in training (preproc/parameters/parameters.py)
+SECTORS = list(INDUSTRIES)
 
 # Features of the FAKE model only (amounts in $M, shares in millions).
 # The real model's features are saved with it, in models/model.pkl.
@@ -82,11 +84,11 @@ def ranges_from_data(hist: pd.DataFrame, cols=("revenue", "opex", "debt", "cash"
 class FakeModel:
     """Fake model with the same interface as a sklearn regressor, returns valuation in $M."""
 
-    SECTOR_MULTIPLE = {"Software": 6.0, "Fintech": 4.5, "Healthcare": 4.0,
-                       "Consumer": 1.8, "Industrials": 1.5}
+    SECTOR_MULTIPLE = {"software": 6.0, "pharma_biotech": 4.5, "healthcare": 4.0, "tech_hardware": 3.5,
+                       "consumer": 1.8, "industrials": 1.5}
 
     def __init__(self, sector: str):
-        self.mult = self.SECTOR_MULTIPLE[sector]
+        self.mult = self.SECTOR_MULTIPLE.get(sector, 2.5)
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
         growth = (X["revenue"] / X["revenue_prev"] - 1).clip(-0.5, 1.0)
@@ -132,6 +134,7 @@ def model_input(x: dict, features: list) -> pd.DataFrame:
         "cfo": x["cfo"] * M,
         "capex": x["capex"] * M,
         "revenue_growth": x["revenue"] / x["revenue_prev"] - 1,
+        "industry": x["industry"],
     }])
     return parameters_from_tags(row)[features]
 
@@ -199,7 +202,7 @@ col_in, col_out = st.columns([1, 2], gap="large")
 with col_in:
     with st.form("inputs"):
         st.subheader("Your company")
-        sector = st.selectbox("Sector", SECTORS)
+        sector = st.selectbox("Industry", SECTORS, format_func=lambda k: INDUSTRIES[k]["label"])
 
         st.markdown("**Revenues** ($M)")
         a, b = st.columns(2)
@@ -253,14 +256,13 @@ with col_out:
     else:
         err = next(m["typical_error_factor"] for m in model["metrics"] if m["model"] == model["model"])
         st.caption(f"Model: {model['model']}, trained on {model['rows']:,} public-company years. "
-                   f"On companies it never saw, the estimate is typically within ×{err:.1f} of the real value. "
-                   "The sector is not used yet.")
+                   f"On companies it never saw, the estimate is typically within ×{err:.1f} of the real value.")
 
     base = complete({
         "revenue": revenue, "revenue_prev": revenue_prev, "cost_of_sales": cost_of_sales,
         "opex": opex, "rnd": rnd, "cash": cash, "debt": debt, "equity": equity,
         "capex": capex, "shares_outstanding": shares, "interest_rate": interest_rate,
-        "non_cash_items": non_cash, "other_liabilities": other_liab, **advanced,
+        "non_cash_items": non_cash, "other_liabilities": other_liab, "industry": sector, **advanced,
     })
     v0 = predict(model, base)
 

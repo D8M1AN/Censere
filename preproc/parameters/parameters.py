@@ -22,6 +22,7 @@ Fields
   note           caveats for reviewers
 
 Sectors are assigned per company from its SIC code (see SECTORS).
+Which parameters become model features is set in SELECTION; features.py reads it.
 Every company gets the general parameters; banks and insurers also get theirs.
 """
 
@@ -33,6 +34,16 @@ SECTORS = {
     "bank": {"label": "Banks and credit companies", "sic_ranges": [[6000, 6199]]},
     "insurance": {"label": "Insurance companies", "sic_ranges": [[6300, 6399]]},
     "industrial": {"label": "Everything else (industrial, services, tech, retail...)", "sic_ranges": "all other SIC codes"},
+}
+
+# Which PARAMETERS become model features. This file is the only place to change it:
+# preproc_pipeline.py and pipeline/ read the feature list through preproc/parameters/features.py.
+SELECTION = {
+    # Statuses that become features. Add "maybe" to try the candidate parameters.
+    "status": ["keep"],
+    # Drop a selected feature when it is filled in fewer than this share of rows
+    # (after missing_means="zero" is applied). None = never drop.
+    "min_coverage": 0.7,
 }
 
 # General parameters: apply to every company unless "sectors" says otherwise.

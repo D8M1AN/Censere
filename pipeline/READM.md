@@ -68,7 +68,7 @@ pipe.predict(X_new)
 
 | Object | Contents |
 |---|---|
-| `X_train`, `X_test` | DataFrames of **features only**: no `cik`, no dates, no target |
+| `X_train`, `X_test` | DataFrames whose feature columns are named as in `PARAMETERS` (build them with `build_features`) |
 | `y_train`, `y_test` | the target values (Series) |
 
 Requirements:
@@ -101,10 +101,37 @@ text columns ────► most frequent imputer ─► OneHotEncoder ──�
 | `RobustScaler` | uses the median and IQR, so a few huge companies don't distort the scale |
 | `OneHotEncoder(handle_unknown="ignore")` | a category never seen in train doesn't crash prediction |
 
-Columns are routed by **type**, so there are no column lists to maintain: a new numeric
-or text column in `X` is handled automatically.
+Only the features listed in `preproc/parameters/parameters.py` are used (see "Feature selection"
+below); they are routed by **type**. Any other column of `X` (`cik`, ticker, raw SEC tags...) is
+dropped before the model, so there are no column lists to maintain here.
 
 Don't use `preprocess=True` on data that is already scaled. The log would distort it.
+
+---
+
+## Feature selection
+
+The features come from ONE place: `preproc/parameters/parameters.py`.
+
+| To... | Edit in `parameters.py` |
+|---|---|
+| add or remove a feature | an entry of `PARAMETERS`, or its `status` |
+| try the candidate features too | `SELECTION["status"] = ["keep", "maybe"]` |
+| change which SEC tags feed a feature | its `tags` (priority order) or `derive` |
+| change the sparse-column cut | `SELECTION["min_coverage"]` (`None` = keep all) |
+
+`preproc/parameters/features.py` reads the dictionary; nothing else lists features:
+
+```python
+from preproc.parameters.features import build_features, feature_names, feature_catalog
+
+X = build_features(wide)          # raw tag table (or parameter table) -> dictionary features
+feature_names(["industrial"])     # features valid for these sectors
+feature_catalog()                 # name, label, unit, notes: for reports and LLM prompts
+```
+
+`build_features` infers the sectors from the `sic` column: with banks and industrials mixed,
+only the features that apply to both are used.
 
 ---
 

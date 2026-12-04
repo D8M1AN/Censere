@@ -7,28 +7,31 @@ from sklearn.model_selection import GroupShuffleSplit
 
 class MakeHistGradientBoostingRegressor:
 
-    def __init__(self,df: pd.DataFrame, params: dict, features: list, target: str, log_features: list = None):
+    def __init__(self,df: pd.DataFrame, params: dict, features: list, target: str, log_features: list = None, cat_features: list = None):
 
         self.df = df
-        self.params = params
+        self.params = {**params, "categorical_features": "from_dtype"}
         self.features = features
         self.log_features = log_features or []
+        self.cat_features = cat_features or []
         self.target = target
 
     def preprocess_data(self):
 
-        df = self.df[self.df[self.target] > 0].copy()
+        df = self.df.copy()
+        num = [c for c in self.features if c not in self.cat_features]
+        df[num] = df[num].apply(pd.to_numeric, errors='coerce')
+        df = df.replace([np.inf, -np.inf], np.nan)
+        df = df[(df[self.target] > 0) & df["cik"].notna()]
 
         for c in self.log_features:
             df[c] = np.sign(df[c]) * np.log1p(df[c].abs())
+        for c in self.cat_features:
+            df[c] = df[c].astype("Int64").astype("category")
 
         X = df[self.features]
         y = np.log1p(df[self.target])
-
-        groups = df['cik']
-
-        return X, y, groups
-
+        return X, y, df["cik"]
 
     def fit_model(self, X, y):
 

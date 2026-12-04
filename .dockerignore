@@ -1,0 +1,19 @@
+# Virtual environment from the Mac: the container builds its own (Linux) one
+.venv
+
+# Git history and Claude's working folder (contains full copies of the repo)
+.git
+.claude
+
+# Python cache files and macOS junk, in any folder
+# **/ means any depth (o.w. all)
+**/__pycache__
+**/.DS_Store
+
+# Data preparation and experiments: not needed to run the API
+preproc
+notebooks
+*.ipynb
+
+# Secrets must never be baked into the image
+.env

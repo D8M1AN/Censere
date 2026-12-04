@@ -6,10 +6,28 @@ is fitted on X_train only, and the exact same steps are reused on X_test and
 on new data. That prevents data leakage and "prepared differently" bugs.
 """
 import numpy as np
-from sklearn.compose import ColumnTransformer, make_column_selector
+import pandas as pd
+from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, RobustScaler
+
+from preproc.parameters.features import feature_names
+
+
+class DictionaryColumns:
+    """
+    Column selector for ColumnTransformer: the columns of X that are features in
+    preproc/parameters/parameters.py, split by type (numeric or not).
+    Any other column (ids, dates, tickers, raw tags...) never reaches the model.
+    A class rather than a lambda so a trained pipeline can be saved with joblib.
+    """
+    def __init__(self, numeric=True):
+        self.numeric = numeric
+
+    def __call__(self, X):
+        return [c for c in feature_names()
+                if c in X.columns and pd.api.types.is_numeric_dtype(X[c]) == self.numeric]
 
 
 def signed_log(x):
@@ -54,7 +72,7 @@ def build_pipeline(model, preprocess=True):
         RobustScaler(),
     )
 
-    # --- Text / category columns (e.g. sector) ---
+    # --- Text / category columns (any non-numeric feature in the dictionary) ---
     categorical = make_pipeline(
         # 1. Fill missing categories with the most common one (learned from train).
         SimpleImputer(strategy="most_frequent"),
@@ -66,11 +84,12 @@ def build_pipeline(model, preprocess=True):
     )
 
     # --- Send each column to the right branch ---
-    # make_column_selector picks columns by type, so we never have to
-    # maintain column lists by hand: add a column to X and it's handled.
+    # Only the dictionary's features are used (parameters.py), routed by type.
+    # Columns of X that are not features are dropped, so there are no
+    # column lists to maintain here: add a parameter to the dictionary instead.
     preprocessor = ColumnTransformer([
-        ("num", numeric, make_column_selector(dtype_include="number")),
-        ("cat", categorical, make_column_selector(dtype_include=["object", "string", "category"])),
+        ("num", numeric, DictionaryColumns(numeric=True)),
+        ("cat", categorical, DictionaryColumns(numeric=False)),
     ])
 
     # --- Preprocessing, then the model ---

@@ -21,6 +21,7 @@ dependencies = [
     "seaborn>=0.13.2",
     "tensorflow>=2.22.0",
     "yfinance>=1.8.0",
+    "requests>=2.34.2",
 ]
 
 [project.scripts]

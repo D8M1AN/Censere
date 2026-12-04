@@ -1,0 +1,27 @@
+# Start the entire project with a single command: docker compose up --build
+
+services:
+  api:
+    build: .                        # Dockerfile from this directory (censere)
+    ports:
+      - "8000:8000"
+    volumes:
+      # The models directory on the Mac is mounted inside the container.
+      # A new model can be added without rebuilding the image (ro = read-only).
+      - ./models:/app/models:ro
+    healthcheck:                    # Docker automatically checks if the API is running.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      start_period: 60s             # TensorFlow takes time to start; allow 60 seconds before checking.
+
+  ui:
+    build: ../censere-ui            # Adjacent repository
+    ports:
+      - "8501:8501"
+    environment:
+      # Within Docker Compose, containers can reach each other using service names ("api").
+      # TODO (censere-ui): app.py should read this address and call the API instead of loading the model locally.
+      CENSERE_API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy  # UI starts only after the API responds to /health.

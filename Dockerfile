@@ -1,28 +1,29 @@
-# Основа: чистый Python 3.12 (slim = облегчённый вариант)
+# Base: clean Python 3.12 (slim = lightweight version)
 FROM python:3.12-slim
 
-# Берём программу uv из официального образа,
-  # чтобы ставить зависимости как локально
+# Copy uv from the official image to manage dependencies
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /uvx /bin/
 
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 
-# 1) Сначала ТОЛЬКО список зависимостей.
-  # Docker запоминает (кэширует) каждый шаг:
-  # пока pyproject/uv.lock не менялись, библиотеки не переустанавливаются.
+# 1) Copy ONLY dependency files first.
+# Docker caches each layer:
+# Dependencies are not reinstalled unless pyproject.toml or uv.lock changes.
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-install-project --no-dev
 
-# 2) Потом код и модель (они меняются часто, поэтому идут после зависимостей)
+# 2) Copy application code and model files.
+# These change more frequently, so they are copied after dependencies.
 COPY api ./api
-COPY pipeline ./pipeline
+COPY model_pipeline ./model_pipeline
 COPY models ./models
 
 ENV PATH="/app/.venv/bin:$PATH" \
     MODEL_PATH=/app/models/dense_dl_model_v1.keras
 
 EXPOSE 8000
-# 0.0.0.0 = принимать запросы снаружи контейнера
-  # (с localhost не будет видно с твоего Mac)
+
+# 0.0.0.0 = accept incoming connections from outside the container
+# (localhost would not make the API accessible from your Mac)
 CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,26 +1,28 @@
 """
-Форма запросов и ответов API.
-FastAPI сам проверяет входящие данные по этим классам и сам рисует документацию на /docs.
+API request and response schemas.
+FastAPI automatically validates incoming data against these classes
+and generates API documentation at /docs.
 """
 from pydantic import BaseModel, Field
 
 
 class PredictRequest(BaseModel):
-    # Признаки компании: имя -> число (в долларах). None = значение неизвестно.
-    # Специально словарь, а не фиксированные поля: список признаков ещё не утверждён.
-    # TODO(после утверждения признаков): заменить на явные поля (revenue: float, ...),
-    #   тогда FastAPI сам проверит, что пришло всё нужное.
+    # Company features: name -> numeric value (in USD). None = unknown value.
+    # Using a dictionary instead of fixed fields because the feature set
+    # has not yet been finalized.
+    # TODO (after finalizing the feature set): replace with explicit fields
+    # (revenue: float, ...), so FastAPI can validate all required inputs.
     features: dict[str, float | None] = Field(
         ..., examples=[{"annual_revenue": 120_000_000, "net_income": 15_000_000}]
     )
 
 
 class PredictResponse(BaseModel):
-    valuation_usd: float   # оценка компании в долларах
-    model_version: str     # имя файла модели, чтобы понимать, какая модель ответила
+    valuation_usd: float   # Company valuation in USD
+    model_version: str     # Model filename, identifying which model generated the prediction
 
 
 class HealthResponse(BaseModel):
-    status: str            # "ok", если API живо
-    model_loaded: bool     # удалось ли загрузить модель
-    model_path: str
+    status: str             # "ok" if the API is running
+    model_loaded: bool     # Whether the model was successfully loaded
+    model_path: str        # Path to the model file

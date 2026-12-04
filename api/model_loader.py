@@ -1,6 +1,6 @@
 """
-Загрузка модели и предсказание.
-main.py вызывает только load_model(), is_loaded() и predict().
+Model loading and prediction.
+main.py only calls load_model(), is_loaded() and predict().
 """
 import logging
 import os
@@ -10,37 +10,41 @@ import pandas as pd
 
 log = logging.getLogger("censere.api")
 
-# Путь к модели: из переменной окружения MODEL_PATH (её задаёт Docker),
-# иначе путь по умолчанию внутри репозитория.
+# Path to the model: from the MODEL_PATH environment variable (set by Docker),
+# otherwise the default path inside the repository.
 MODEL_PATH = Path(os.getenv("MODEL_PATH", "models/dense_dl_model_v1.keras"))
 
-# TODO(команда модели): список признаков в том порядке, в котором училась модель.
-#   Лучше сохранять его ВМЕСТЕ с моделью, иначе API и модель разойдутся.
+# TODO (model team): list of features in the same order the model was trained on.
+# It is better to save this together with the model to prevent
+# inconsistencies between the API and the model.
 FEATURES: list[str] = []
 
-_model = None  # загруженная модель; грузим один раз при старте, а не на каждый запрос
+_model = None  # Loaded model; load once at startup, not on every request.
 
 
 def load_model() -> None:
-    """Load model from disk. if couldn't API will start anyway, and /health will show false."""
+    """Load the model from disk. If loading fails, the API will still start,
+    and /health will report model_loaded = false.
+    """
     global _model
     if not MODEL_PATH.exists():
-        log.warning("Model is not found: %s", MODEL_PATH)
+        log.warning("Model not found: %s", MODEL_PATH)
         return
     try:
         if MODEL_PATH.suffix == ".keras":
-            import keras  # импорт здесь: tensorflow грузится долго
+            import keras  # Imported here because TensorFlow takes time to load.
             _model = keras.models.load_model(MODEL_PATH)
-        # TODO: если команда перейдёт на sklearn-пайплайн (.pkl), как ждёт censere-ui:
+        # TODO: If the team switches to an sklearn pipeline (.pkl),
+        # as expected by censere-ui:
         # elif MODEL_PATH.suffix == ".pkl":
         #     import joblib
         #     _model = joblib.load(MODEL_PATH)
         else:
-            log.error("Неизвестный формат модели: %s", MODEL_PATH.suffix)
+            log.error("Unknown model format: %s", MODEL_PATH.suffix)
             return
-        log.info("Модель загружена: %s", MODEL_PATH)
+        log.info("Model loaded: %s", MODEL_PATH)
     except Exception:
-        log.exception("Не удалось загрузить модель")
+        log.exception("Failed to load model")
 
 
 def is_loaded() -> bool:
@@ -48,15 +52,19 @@ def is_loaded() -> bool:
 
 
 def predict(features: dict) -> float:
-    """Признаки компании -> оценка в долларах."""
+    """Company features -> valuation in USD."""
     if not FEATURES:
-        raise NotImplementedError("Список признаков не задан (FEATURES в api/model_loader.py)")
+        raise NotImplementedError(
+            "Feature list is not defined (FEATURES in api/model_loader.py)"
+        )
 
-    # Одна строка ровно с нужными колонками: лишнее отбрасывается, недостающее = NaN.
+    # Create a single row with exactly the required columns:
+    # extra features are dropped, missing features are filled with NaN.
     X = pd.DataFrame([features]).reindex(columns=FEATURES)
 
-    # TODO(команда модели): та же предобработка, что при обучении
-    #   (заполнение пропусков + scaler, СОХРАНЁННЫЕ вместе с моделью).
+    # TODO (model team): Apply the same preprocessing used during training
+    # (imputation + scaler, SAVED together with the model).
     # TODO: y = _model.predict(X)
-    # TODO: перевести ответ в доллары (если модель предсказывает log10 — вернуть 10 ** y).
-    raise NotImplementedError("Предобработка и вызов модели ещё не подключены")
+    # TODO: Convert the prediction to USD (if the model predicts log10,
+    # return 10 ** y).
+    raise NotImplementedError("Preprocessing and model inference are not yet implemented")

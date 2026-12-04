@@ -1,6 +1,7 @@
 """
-Censere API. Запуск локально:  uv run uvicorn api.main:app --reload
-Документация с кнопками для проверки: http://localhost:8000/docs
+Censere API.
+Run locally: uv run uvicorn api.main:app --reload
+Interactive API documentation: http://localhost:8000/docs
 """
 from contextlib import asynccontextmanager
 
@@ -12,7 +13,7 @@ from .schemas import HealthResponse, PredictRequest, PredictResponse
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    model_loader.load_model()   # выполняется один раз при старте сервера
+    model_loader.load_model()   # Executed once when the server starts.
     yield
 
 
@@ -21,7 +22,9 @@ app = FastAPI(title="Censere API", version="0.1.0", lifespan=lifespan)
 
 @app.get("/health", response_model=HealthResponse)
 def health():
-    """Жив ли сервер и загружена ли модель. Docker будет дёргать этот адрес для проверки."""
+    """Check whether the server is running and the model is loaded.
+    Docker will use this endpoint for health checks.
+    """
     return HealthResponse(
         status="ok",
         model_loaded=model_loader.is_loaded(),
@@ -31,13 +34,18 @@ def health():
 
 @app.post("/predict", response_model=PredictResponse)
 def predict(req: PredictRequest):
-    """Признаки компании -> оценка."""
+    """Company features -> valuation."""
     if not model_loader.is_loaded():
-        raise HTTPException(503, "Модель не загружена")
+        raise HTTPException(503, "Model is not loaded")
     try:
         value = model_loader.predict(req.features)
     except NotImplementedError as e:
-        raise HTTPException(501, str(e))  # 501 = «ещё не реализовано»
-    return PredictResponse(valuation_usd=value, model_version=model_loader.MODEL_PATH.name)
+        raise HTTPException(501, str(e))  # 501 = Not Implemented
+    return PredictResponse(
+        valuation_usd=value,
+        model_version=model_loader.MODEL_PATH.name
+    )
 
-# TODO(позже, по необходимости): /model-info (признаки и метрики модели), /scenario и т.д.
+
+# TODO (later, if needed): /model-info (model features and metrics),
+# /scenario, etc.

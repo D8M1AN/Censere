@@ -5,6 +5,8 @@ main.py only calls load_model(), is_loaded() and predict().
 import logging
 import os
 from pathlib import Path
+import pickle as pkl
+import joblib
 
 import pandas as pd
 
@@ -12,7 +14,7 @@ log = logging.getLogger("censere.api")
 
 # Path to the model: from the MODEL_PATH environment variable (set by Docker),
 # otherwise the default path inside the repository.
-MODEL_PATH = Path(os.getenv("MODEL_PATH", "models/dense_dl_model_v1.keras"))
+MODEL_PATH = Path(os.getenv("MODEL_PATH", "models/model.joblib"))
 
 # TODO (model team): list of features in the same order the model was trained on.
 # It is better to save this together with the model to prevent
@@ -20,7 +22,7 @@ MODEL_PATH = Path(os.getenv("MODEL_PATH", "models/dense_dl_model_v1.keras"))
 FEATURES: list[str] = []
 
 _model = None  # Loaded model; load once at startup, not on every request.
-
+'''
 
 def load_model() -> None:
     """Load the model from disk. If loading fails, the API will still start,
@@ -45,6 +47,14 @@ def load_model() -> None:
         log.info("Model loaded: %s", MODEL_PATH)
     except Exception:
         log.exception("Failed to load model")
+        '''
+
+def load_model_v2(path: str):
+
+    _model = joblib.load(path)
+
+    return _model
+
 
 
 def is_loaded() -> bool:

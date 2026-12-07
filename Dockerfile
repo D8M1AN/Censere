@@ -20,7 +20,7 @@ COPY model_pipeline ./model_pipeline
 COPY models ./models
 
 ENV PATH="/app/.venv/bin:$PATH" \
-    MODEL_PATH=/app/models/dense_dl_model_v1.keras
+    MODEL_PATH=/app/models/hist_gradient_model.joblib
 
 EXPOSE 8000
 

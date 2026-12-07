@@ -1,3 +1,10 @@
+# Demo: the API (port 8000) and the website (http://localhost:5173) together. Ctrl+C stops both.
+demo:
+	@test -d web/node_modules || npm --prefix web install
+	@trap 'kill 0' INT TERM EXIT; \
+	uv run uvicorn api.main:app --port 8000 & \
+	npm --prefix web run dev -- --port 5173 --open
+
 run_local_api:
 	uvicorn api.main:app --reload
 

@@ -1,6 +1,7 @@
 import streamlit as st
 import joblib
 import numpy as np
+import pandas as pd
 
 st.title('Censere Prediction')
 
@@ -19,6 +20,6 @@ with st.form('import_form'):
     submitted = st.form_submit_button('Predict')
 
 if submitted:
-    X = np.array(values).reshape(1, -1)
+    X = pd.DataFrame([[values]])
     prediction = model.predict(X)
     st.success(f'Prediction: {prediction[0]}')

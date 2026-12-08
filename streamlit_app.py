@@ -3,7 +3,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
-st.title('Censere Prediction')
+st.title('Censere Prediction v4')
 
 @st.cache_resource
 def load_model():
@@ -40,7 +40,7 @@ columns = [
 ]
 
 if submitted:
-    X = pd.DataFrame([[values]], columns=columns)
+    X = pd.DataFrame([values], columns=columns)
     st.write("Input shape:", X.shape)
     st.write(X)
 

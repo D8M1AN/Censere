@@ -32,7 +32,7 @@ def health():
     )
 
 
-@app.post("/predict", response_model=PredictResponse)
+@app.post("/predict_dont_use", response_model=PredictResponse)
 def api_predict(req: PredictRequest):
     """Company features -> valuation."""
     if not model_loader.is_loaded():
@@ -51,7 +51,7 @@ def api_predict(req: PredictRequest):
 # /scenario, etc.
 
 
-@app.get('/predict_v2')
+@app.get('/predict')
 def api_predict_2(
     annual_revenue, revenue_growth, gross_profit, gross_profit_margin,
     ebitda, ebitda_margin, operating_income, net_income, free_cash_flow,

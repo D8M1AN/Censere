@@ -2,22 +2,46 @@
 Censere API.
 Run locally: uv run uvicorn api.main:app --reload
 Interactive API documentation: http://localhost:8000/docs
+
+Endpoints
+    GET  /health            is the server up, is the model loaded
+    POST /predict           model features ($) -> valuation ($)
+    GET  /predict_v2        same, with the features as query parameters
+    GET  /api/model-info    the model's features and typical error (used by the website)
+    POST /api/valuations    the website's companies ($M) -> valuations ($M), many at once
+    GET  /                  the website (when it has been built into web/dist/client)
 """
+import os
 from contextlib import asynccontextmanager
-import numpy as np
-from fastapi import FastAPI, HTTPException
-import pandas as pd
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
 from . import model_loader
-from .schemas import HealthResponse, PredictRequest, PredictResponse
+from .schemas import (HealthResponse, ModelInfo, PredictRequest, PredictResponse,
+                      ValuationsRequest, ValuationsResponse)
+from .website import to_features
+
+# Not measured yet: the website shows the fair-value band as estimate ÷ f … estimate × f.
+# TODO (model team): replace with the test-set error of the saved model
+# (e.g. exp(median |log error|) on companies never seen in training).
+TYPICAL_ERROR_FACTOR = 2.0
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    model_loader.load_model_v2("models/model.joblib")   # Executed once when the server starts.
+    model_loader.load_model()   # Executed once when the server starts.
     yield
 
 
-app = FastAPI(title="Censere API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Censere API", version="0.2.0", lifespan=lifespan)
+
+
+def _require_model():
+    if not model_loader.is_loaded():
+        raise HTTPException(503, "Model is not loaded")
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -34,116 +58,71 @@ def health():
 
 @app.post("/predict", response_model=PredictResponse)
 def api_predict(req: PredictRequest):
-    """Company features -> valuation."""
-    if not model_loader.is_loaded():
-        raise HTTPException(503, "Model is not loaded")
-    try:
-        value = model_loader.predict(req.features)
-    except NotImplementedError as e:
-        raise HTTPException(501, str(e))  # 501 = Not Implemented
+    """Company features ($, ratios as fractions) -> valuation ($)."""
+    _require_model()
     return PredictResponse(
-        valuation_usd=value,
-        model_version=model_loader.MODEL_PATH.name
+        valuation_usd=model_loader.predict(req.features),
+        model_version=model_loader.MODEL_PATH.name,
     )
 
 
-# TODO (later, if needed): /model-info (model features and metrics),
-# /scenario, etc.
+@app.get("/predict_v2", response_model=PredictResponse)
+def api_predict_2(request: Request):
+    """Same as /predict, with the features as query parameters: /predict_v2?annual_revenue=1e8&sic=7372
+    Features left out get the training median.
+    """
+    _require_model()
+    try:
+        row = {k: float(v) for k, v in request.query_params.items()}
+    except ValueError:
+        raise HTTPException(422, "Every query parameter must be a number")
+    return PredictResponse(
+        valuation_usd=model_loader.predict(row),
+        model_version=model_loader.MODEL_PATH.name,
+    )
 
 
-@app.get('/predict_v2')
-def api_predict_2(
-    annual_revenue, revenue_growth, gross_profit, gross_profit_margin,
-    ebitda, ebitda_margin, operating_income, net_income, free_cash_flow,
-    operating_cash_flow, total_assets, total_liabilities, total_debt,
-    cash_and_equivalents, shareholders_equity, current_ratio,
-    debt_to_equity, return_on_assets, return_on_equity, capex,
-    employee_count, employee_growth, revenue_per_employee,
-    company_age_years, customer_count, customer_growth,
-    customer_retention, arr, tam, industry_growth_rate, market_share,
-    market_share_growth, competitor_revenue, geographic_market_exposure,
-    total_funding_raised, latest_funding_valuation, ev_to_ebitda, sic,
-    annual_revenue_chg, total_assets_chg, net_income_chg,
-    shareholders_equity_chg, n_snapshots, dgs10, vix, sp500,
-    sp500_ret_1y, fedfunds, rd_expense, sga_expense, interest_expense,
-    sbc, goodwill, intangibles, rd_to_rev, sga_to_rev, sbc_to_rev,
-    goodwill_to_assets, intangibles_to_assets, interest_to_debt
-):
-    model = model_loader.load_model_v2('models/hist_gradient_model.joblib')
+@app.get("/api/model-info", response_model=ModelInfo)
+def model_info():
+    _require_model()
+    feats = model_loader.features()
+    sample = to_features({k: 1.0 for k in (
+        "revenue", "revenue_prev", "cost_of_sales", "opex", "rnd", "cash", "debt", "equity", "capex",
+        "interest_rate", "operating_income", "interest", "net_income", "cfo", "total_liabilities", "total_assets",
+        "employees", "customer_count", "sbc", "intangibles", "equity_prev", "total_assets_prev", "net_income_prev")})
+    return ModelInfo(
+        model_version=model_loader.MODEL_PATH.name,
+        features=feats,
+        from_website=[f for f in feats if f in sample and sample[f] == sample[f]],  # x == x drops NaN
+        typical_error_factor=TYPICAL_ERROR_FACTOR,
+        known_sic=model_loader.known_sic(),
+    )
 
 
-    columns = [
-    "annual_revenue", "revenue_growth", "gross_profit", "gross_profit_margin",
-    "ebitda", "ebitda_margin", "operating_income", "net_income",
-    "free_cash_flow", "operating_cash_flow", "total_assets",
-    "total_liabilities", "total_debt", "cash_and_equivalents",
-    "shareholders_equity", "current_ratio", "debt_to_equity",
-    "return_on_assets", "return_on_equity", "capex", "employee_count",
-    "employee_growth", "revenue_per_employee", "company_age_years",
-    "customer_count", "customer_growth", "customer_retention", "arr",
-    "tam", "industry_growth_rate", "market_share", "market_share_growth",
-    "competitor_revenue", "geographic_market_exposure",
-    "total_funding_raised", "latest_funding_valuation", "ev_to_ebitda",
-    "sic", "annual_revenue_chg", "total_assets_chg", "net_income_chg",
-    "shareholders_equity_chg", "n_snapshots", "dgs10", "vix", "sp500",
-    "sp500_ret_1y", "fedfunds", "rd_expense", "sga_expense",
-    "interest_expense", "sbc", "goodwill", "intangibles", "rd_to_rev",
-    "sga_to_rev", "sbc_to_rev", "goodwill_to_assets",
-    "intangibles_to_assets", "interest_to_debt"
-]
-
-    X = pd.DataFrame([[
-        annual_revenue, revenue_growth, gross_profit, gross_profit_margin,
-        ebitda, ebitda_margin, operating_income, net_income, free_cash_flow,
-        operating_cash_flow, total_assets, total_liabilities, total_debt,
-        cash_and_equivalents, shareholders_equity, current_ratio,
-        debt_to_equity, return_on_assets, return_on_equity, capex,
-        employee_count, employee_growth, revenue_per_employee,
-        company_age_years, customer_count, customer_growth,
-        customer_retention, arr, tam, industry_growth_rate, market_share,
-        market_share_growth, competitor_revenue, geographic_market_exposure,
-        total_funding_raised, latest_funding_valuation, ev_to_ebitda, sic,
-        annual_revenue_chg, total_assets_chg, net_income_chg,
-        shareholders_equity_chg, n_snapshots, dgs10, vix, sp500,
-        sp500_ret_1y, fedfunds, rd_expense, sga_expense, interest_expense,
-        sbc, goodwill, intangibles, rd_to_rev, sga_to_rev, sbc_to_rev,
-        goodwill_to_assets, intangibles_to_assets, interest_to_debt
-    ]], columns=columns)
-
-    y = model.predict(X)
-
-    return {'Preditcion' : str(y)}
-
-    '''X = [annual_revenue, revenue_growth, gross_profit, gross_profit_margin,
-        ebitda, ebitda_margin, operating_income, net_income, free_cash_flow,
-        operating_cash_flow, total_assets, total_liabilities, total_debt,
-        cash_and_equivalents, shareholders_equity, current_ratio,
-        debt_to_equity, return_on_assets, return_on_equity, capex,
-        employee_count, employee_growth, revenue_per_employee,
-        company_age_years, customer_count, customer_growth,
-        customer_retention, arr, tam, industry_growth_rate, market_share,
-        market_share_growth, competitor_revenue, geographic_market_exposure,
-        total_funding_raised, latest_funding_valuation, ev_to_ebitda, sic,
-        annual_revenue_chg, total_assets_chg, net_income_chg,
-        shareholders_equity_chg, n_snapshots, dgs10, vix, sp500,
-        sp500_ret_1y, fedfunds, rd_expense, sga_expense, interest_expense,
-        sbc, goodwill, intangibles, rd_to_rev, sga_to_rev, sbc_to_rev,
-        goodwill_to_assets, intangibles_to_assets, interest_to_debt]
-
-    #Preproc features
-    #Mapping so that when front end gives a request (address url bar) - use req package you have params file and the request will automatically pass this
-
-    X = pd.DataFrame([X])
-    print(X)
+@app.post("/api/valuations", response_model=ValuationsResponse)
+def valuations(req: ValuationsRequest):
+    """The website's companies and scenarios ($M) -> valuations ($M), in the same order."""
+    _require_model()
+    rows = [to_features(c.model_dump()) for c in req.companies]
+    usd = model_loader.predict_many(rows) if rows else []
+    return ValuationsResponse(
+        valuations_musd=[v / 1e6 for v in usd],
+        model_version=model_loader.MODEL_PATH.name,
+    )
 
 
+# --- The website -------------------------------------------------------------------
+# On Cloud Run the same server also serves the website, built with `npm --prefix web run build`
+# (the Dockerfile does it). Locally `make demo` runs the website separately, so this is skipped.
+WEB_DIR = Path(os.environ.get("WEB_DIR", Path(__file__).resolve().parent.parent / "web/dist/client"))
 
-    y = model.predict(X)
-    print('model executed!!!')
-    print(y[0][0])
+if (WEB_DIR / "_shell.html").exists():
+    app.mount("/assets", StaticFiles(directory=WEB_DIR / "assets"), name="assets")
 
-    return {'Preditcion' : str(y)}
-
-
-#1,2,3,4,5,6,7,8,9,1,2,3,4,5,6,7,8,9,1,2,3,4,5,6
-'''
+    @app.get("/{path:path}", include_in_schema=False)
+    def website(path: str):
+        """Files of the website (favicon, robots.txt), otherwise the website's page."""
+        f = (WEB_DIR / path).resolve()
+        if path and f.is_file() and f.is_relative_to(WEB_DIR.resolve()):
+            return FileResponse(f)
+        return FileResponse(WEB_DIR / "_shell.html")

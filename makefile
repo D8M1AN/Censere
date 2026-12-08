@@ -1,3 +1,20 @@
+# Demo: the API (port 8000) and the website (http://localhost:5173) together. Ctrl+C stops both.
+demo:
+	@test -d web/node_modules || npm --prefix web install
+	@trap 'kill 0' INT TERM EXIT; \
+	uv run uvicorn api.main:app --port 8000 & \
+	npm --prefix web run dev -- --port 5173 --open
+
+# Website + API on Cloud Run, one service and one URL. Google builds the Dockerfile itself
+# (no Docker needed on the Mac). Needs SERVICE, GCP_REGION and GCP_PROJECT set.
+deploy_website:
+	gcloud run deploy ${SERVICE} \
+		--source . \
+		--project ${GCP_PROJECT} \
+		--region ${GCP_REGION} \
+		--memory 2Gi \
+		--allow-unauthenticated
+
 run_local_api:
 	uvicorn api.main:app --reload
 

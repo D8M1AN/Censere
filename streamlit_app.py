@@ -41,6 +41,8 @@ columns = [
 
 if submitted:
     X = pd.DataFrame([[values]], columns=columns)
-    print(X)
+    st.write("Input shape:", X.shape)
+    st.write(X)
+
     prediction = model.predict(X)
     st.success(f'Prediction: {prediction[0]}')

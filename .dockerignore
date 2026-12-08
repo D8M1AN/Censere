@@ -17,3 +17,7 @@ notebooks
 
 # Secrets must never be baked into the image
 .env
+
+# The website's packages and build: the image installs and builds its own
+web/node_modules
+web/dist

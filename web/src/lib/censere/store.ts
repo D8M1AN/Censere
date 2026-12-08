@@ -68,7 +68,7 @@ function reducer(s: State, a: Action): State {
   }
 }
 
-const KEY = "censere.workspace.v2"; // v2: sliders start at zero
+const KEY = "censere.workspace.v3"; // v2: sliders start at zero
 
 /** Workspace state, kept in this browser between visits. */
 export function useWorkspace() {

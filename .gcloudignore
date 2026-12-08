@@ -1,0 +1,14 @@
+# What `gcloud run deploy --source .` does NOT upload (same as .dockerignore)
+.gcloudignore
+.git
+.gitignore
+.venv
+.claude
+**/__pycache__
+**/.DS_Store
+preproc
+notebooks
+*.ipynb
+.env
+web/node_modules
+web/dist

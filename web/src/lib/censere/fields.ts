@@ -1,4 +1,4 @@
-import { TYPICAL_RATIO, type ModelInput } from "./model";
+import { TAX_RATE, TYPICAL_RATIO, type ModelInput } from "./model";
 
 // Industry groups, labels and SIC ranges as in preproc/parameters/parameters.py INDUSTRIES
 // (first match wins; "other" takes every code not listed). `sic` is the typical code used
@@ -86,7 +86,13 @@ const COMPANY: FieldDef[] = [
   { key: "employees", label: "Employees", section: "company", unit: "count", aliases: ["employee count", "headcount", "number of employees"] },
   { key: "customer_count", label: "Customers", section: "company", unit: "count", aliases: ["customer count", "number of customers", "clients"] },
 ];
-const COMPANY_KEYS = new Set(COMPANY.map((f) => f.key));
+// Line items the trained model uses. Optional too: left empty, the model takes its typical value.
+const MODEL_EXTRAS: FieldDef[] = [
+  { key: "sbc", label: "Stock comp", section: "income", unit: "money", aliases: ["stock based compensation", "share based compensation", "sbc"] },
+  { key: "intangibles", label: "Intangibles", section: "balance", unit: "money", aliases: ["intangible assets", "intangibles excluding goodwill"] },
+];
+/** Fields that may stay empty without being counted as 0. */
+const COMPANY_KEYS = new Set([...COMPANY, ...MODEL_EXTRAS].map((f) => f.key));
 
 /** Headquarters countries. The model is trained on US companies only, so only the US for now. */
 export const COUNTRIES: { key: string; label: string }[] = [{ key: "US", label: "United States" }];
@@ -105,6 +111,7 @@ export const FIELDS: Record<Sector, FieldDef[]> = {
     NON_CASH,
     { key: "inventory", label: "Inventory", section: "balance", unit: "money", typical: ratio("inventory"), typicalNote: median },
     ...ASSUMABLE_COMMON,
+    ...MODEL_EXTRAS,
     ...COMPANY,
   ],
   bank: [
@@ -119,6 +126,7 @@ export const FIELDS: Record<Sector, FieldDef[]> = {
     INTEREST,
     NON_CASH,
     ...ASSUMABLE_COMMON,
+    ...MODEL_EXTRAS,
     ...COMPANY,
   ],
   insurance: [
@@ -134,6 +142,7 @@ export const FIELDS: Record<Sector, FieldDef[]> = {
     INTEREST,
     NON_CASH,
     ...ASSUMABLE_COMMON,
+    ...MODEL_EXTRAS,
     ...COMPANY,
   ],
 };
@@ -147,13 +156,15 @@ const a = (): Cell => ({ latest: null, prior: null, source: "assumed" });
 
 export const DEFAULT_VALUES: Values = {
   revenue: e(820, 640),
-  cost_of_sales: e(330),
-  opex: e(300),
-  rnd: e(120),
+  cost_of_sales: e(330, 270),
+  opex: e(300, 260),
+  rnd: e(120, 100),
+  sbc: e(35, 30),
   cash: e(210),
-  debt: e(300),
-  equity: e(520),
-  other_liabilities: e(250),
+  debt: e(300, 280),
+  equity: e(520, 470),
+  other_liabilities: e(250, 220),
+  intangibles: e(60, 55),
   capex: e(40),
   shares_outstanding: e(150),
   interest_rate: a(),
@@ -200,6 +211,38 @@ export function resolvedLatest(values: Values, f: FieldDef, revenue: number): nu
   const c = cellOf(values, f);
   if (f.typical && c.source === "assumed") return f.typical(revenue);
   return c.latest;
+}
+
+// The lines each sector maps to cost of sales, opex + R&D and other liabilities (as in buildInput).
+const SECTOR_LINES: Record<Sector, { costs: string[]; otherLiabilities: string[] }> = {
+  industrial: { costs: ["cost_of_sales", "opex", "rnd"], otherLiabilities: ["other_liabilities"] },
+  bank: { costs: ["credit_loss_provision", "noninterest_expense"], otherLiabilities: ["deposits"] },
+  insurance: { costs: ["benefits_and_claims", "ins_opex"], otherLiabilities: ["reserves_unpaid_claims", "reserves_future_benefits"] },
+};
+
+/**
+ * Prior-year equity, total assets and net income from the "Prior" column, for the model's
+ * year-on-year changes. Each is null unless every line it needs has a prior value.
+ */
+function priorYear(values: Values, sector: Sector, revPrev: number) {
+  const p = (k: string) => values[k]?.prior ?? null;
+  const sum = (keys: string[]) => (keys.every((k) => p(k) !== null) ? keys.reduce((s, k) => s + p(k)!, 0) : null);
+  const { costs, otherLiabilities } = SECTOR_LINES[sector];
+  const equity = p("equity");
+  const debt = p("debt");
+  const other = sum(otherLiabilities);
+  const costSum = sum(costs);
+  let netIncome: number | null = null;
+  if (costSum !== null) {
+    const operating = revPrev - costSum;
+    const interest = (debt ?? values["debt"]?.latest ?? 0) * (values["interest_rate"]?.latest ?? 0.05);
+    netIncome = operating - interest - Math.max(0, (operating - interest) * TAX_RATE);
+  }
+  return {
+    equity_prev: equity,
+    total_assets_prev: equity !== null && debt !== null && other !== null ? equity + debt + other : null,
+    net_income_prev: netIncome,
+  };
 }
 
 export function buildInput(values: Values, industry: string, sic: number | null = null): BuildResult {
@@ -264,6 +307,9 @@ export function buildInput(values: Values, industry: string, sic: number | null 
     sic: sicOf(industry, sic),
     employees: values["employees"]?.latest ?? null,
     customer_count: values["customer_count"]?.latest ?? null,
+    sbc: values["sbc"]?.latest ?? null,
+    intangibles: values["intangibles"]?.latest ?? null,
+    ...priorYear(values, sector, revPrev),
   };
   const extras: Partial<ModelInput> = {};
   for (const k of ["inventory", "ppe", "goodwill", "leases", "retained_earnings", "cfi", "cff", "dividends", "buybacks"] as const) {

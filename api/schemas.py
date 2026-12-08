@@ -54,6 +54,11 @@ class Company(BaseModel):
     total_assets: float
     employees: float | None = None        # None = unknown: the model takes the training median
     customer_count: float | None = None
+    sbc: float | None = None              # stock-based compensation; None = unknown
+    intangibles: float | None = None      # intangible assets excluding goodwill
+    equity_prev: float | None = None      # prior year, for the model's year-on-year changes
+    total_assets_prev: float | None = None
+    net_income_prev: float | None = None
 
 
 class ValuationsRequest(BaseModel):

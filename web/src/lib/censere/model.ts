@@ -30,6 +30,13 @@ export type ModelInput = {
   /** Company profile, null = unknown (the model takes its typical value). */
   employees?: number | null;
   customer_count?: number | null;
+  /** Optional line items the trained model uses; null = unknown (the model takes its typical value). */
+  sbc?: number | null;
+  intangibles?: number | null;
+  /** Prior-year values for the model's year-on-year changes; null when the prior column is incomplete. */
+  equity_prev?: number | null;
+  total_assets_prev?: number | null;
+  net_income_prev?: number | null;
 };
 
 export type Completed = Required<ModelInput> & {

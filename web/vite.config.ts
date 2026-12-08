@@ -14,7 +14,11 @@ export default defineConfig({
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
+    // Build a static single-page app: the Python API (api/main.py) serves it on Cloud Run.
+    spa: { enabled: true },
   },
+  // No Node/Cloudflare server: the static files in dist/client are all we deploy.
+  nitro: false,
   vite: {
     // Local development: the Python API (uv run uvicorn api.main:app) answers /api/*.
     // Deployed separately, set VITE_API_URL to the API's address instead.
